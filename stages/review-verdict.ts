@@ -99,3 +99,37 @@ export function qualityVerdict(report: string): "clean" | "findings" | null {
 export function unreadableVerdictWarning(expected: string): string {
   return `The report's first line is not a verdict — expected ${expected}. The report is saved and the run continues; the machine shows no call.`;
 }
+
+/**
+ * The objection a review stage hands `runAgent`'s `check` for a report
+ * that opens with no verdict, or `null` for one that opens with a verdict
+ * or with BLOCKED. The runner quotes it back to the agent and asks once
+ * more; the stage never sees a report it holds for. A placeholder — the
+ * `...` an agent files when it signals completion before it is done —
+ * is the case it exists for: the type check admits any string, and only
+ * the stage knows that a review opens with its call.
+ */
+export function missingVerdictObjection(report: string, expected: string): string | null {
+  if (reviewVerdict(report) !== null || blockedReason(report) !== null) return null;
+  return `must open with the verdict on its own line — ${expected} — followed by the report; a placeholder or an empty value is not a review`;
+}
+
+/**
+ * The line the Evidence stage's `post-unverified` recovery puts above
+ * the reviewers' reports when it passes them to Publish unverified.
+ * Publish admits a review that opens with it the way it admits one
+ * that opens with a verdict; the reports under it carry their own.
+ */
+export const UNVERIFIED_BANNER =
+  "> ⚠ Posted without the evidence pass — findings below are the reviewers' claims, unverified.";
+
+/**
+ * Whether `verifiedReview` is a review Publish may post: one that
+ * opens with a verdict, or the unverified pass-through under its
+ * banner. Anything else — a placeholder, a tool's error text, a report
+ * with its first line missing — is not a comment to put on someone's
+ * pull request, and the stage fails naming what it expected.
+ */
+export function isPostableReview(review: string): boolean {
+  return reviewVerdict(review) !== null || review.trimStart().startsWith(UNVERIFIED_BANNER);
+}

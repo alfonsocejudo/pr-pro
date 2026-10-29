@@ -104,6 +104,16 @@ the change: the stage saves nothing and fails with the agent's reason,
 so an unreviewable pull request shows up as a failed stage rather than
 a finished review.
 
+The verdict line is also how Evidence tells a review from a placeholder.
+An agent that signals completion before it is done files `...` in the
+structured fields and writes the finished report as its closing text, so
+Evidence hands `ctx.runAgent` a `check` that objects to a `verifiedReview`
+with no verdict (and to a `screenshots` value that is not a JSON array);
+the app asks the agent once more with the objection and that closing
+text quoted, and fails the stage if the second reply still has neither.
+Publish refuses, for the same reason, to post a review that opens with
+neither a verdict nor the unverified-pass banner.
+
 ## Notes for anyone adapting this
 
 - `stages/machine-pacing.ts`, `review-verdict.ts`, and `review-preview.ts`

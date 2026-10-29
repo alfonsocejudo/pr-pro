@@ -126,7 +126,7 @@
     {
       "id": "evidence",
       "label": "Evidence",
-      "description": "Double-checks both reviews against the code before anything is posted. Every problem a reviewer claims has to be shown — the failing test run again, the exact lines pointed at, the problem reproduced — and whatever can't be shown is thrown out. If the change affects something you can see on screen, it takes before-and-after screenshots to go with the review.",
+      "description": "Double-checks both reviews against the code before anything is posted. Every problem a reviewer claims has to be shown — the failing test run again, the exact lines pointed at, the problem reproduced — and whatever can't be shown is thrown out. If the change affects something you can see on screen, it takes before-and-after screenshots to go with the review. A report that does not open with its verdict is sent back to the agent once; if the second one doesn't either, the review stops here rather than going on to be posted.",
       "usesAgent": true,
       "module": "./stages/evidence.ts",
       "fixtureModule": "./stages/evidence.fixture.ts",

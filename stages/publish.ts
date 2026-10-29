@@ -19,6 +19,7 @@
 // scope, the host down — are all fixed outside the app, and the review
 // itself survives them intact on the attention sidecar.
 import { readScreenshots, runPreviewGate, type ReviewShot } from "./review-preview.ts";
+import { isPostableReview } from "./review-verdict";
 // Type-only import — erased when the stage loads; stage-types.d.ts
 // (app-written, next to workflow.json) carries the contract.
 import type {
@@ -241,6 +242,18 @@ export default function createStage() {
           status: "abort",
           error: new Error(
             "No review to deliver — the Evidence stage wrote nothing to verifiedReview.",
+          ),
+        };
+      }
+      // What reaches the thread is a review or nothing: a value that opens
+      // with neither a verdict nor the unverified banner is whatever the
+      // Evidence pass left behind when it did not finish, and no preview
+      // makes it a comment worth posting.
+      if (!isPostableReview(review)) {
+        return {
+          status: "abort",
+          error: new Error(
+            `The review opens with no verdict — expected APPROVE or REQUEST CHANGES on its first line — so nothing was posted. It begins: ${JSON.stringify(review.trim().slice(0, 80))}`,
           ),
         };
       }

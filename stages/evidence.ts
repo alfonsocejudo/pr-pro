@@ -31,6 +31,16 @@
 // warning, so a skipped capture and a genuinely non-visual change read
 // differently.
 //
+// The agent's reply is read before it is trusted. Its `verifiedReview`
+// has to open with a verdict (or BLOCKED), and its `screenshots` has to
+// be a JSON array; the `check` handed to ctx.runAgent says so, and the
+// runner sends a reply that fails either back to the agent once with
+// the objection quoted. The case it exists for is an agent that signals
+// completion before it is done — the structured fields then hold `...`
+// and the finished report sits in the agent's closing text, which the
+// retry quotes too — and a second reply that still fails ends the stage
+// instead of handing Publish something that is not a review.
+//
 // The `post-unverified` recovery action is the pass's failure hatch:
 // it forwards the reviewer's report to Publish marked unverified, and
 // salvages any validated before/after captures from the failed run's
@@ -42,7 +52,12 @@ import { basename } from "node:path";
 // review-preview.ts owns the shot record both delivery stages share.
 import type { Stage, StageContext, StageOutcome } from "../stage-types";
 import { MACHINE_LOOP_MS, createStatePacer } from "./machine-pacing";
-import { blockedReason, reviewVerdict, unreadableVerdictWarning } from "./review-verdict";
+import {
+  UNVERIFIED_BANNER,
+  blockedReason,
+  missingVerdictObjection,
+  reviewVerdict,
+} from "./review-verdict";
 import type { ReviewShot } from "./review-preview.ts";
 
 const MAX_SCREENSHOTS = 8;
@@ -104,8 +119,19 @@ The \`verifiedReview\` output field carries the verified review, in markdown, re
 
 No preamble before the verdict and no closing summary after the last section.`;
 
-/** What the prompt asks the verdict line to say, for the warning. */
+/** What the prompt asks the verdict line to say, for the objection. */
 const VERDICT_SHAPE = "APPROVE, REQUEST CHANGES, or BLOCKED";
+
+/** Whether the agent's `screenshots` field parses as the JSON array the
+ *  prompt asks for. Its entries are checked against the evidence
+ *  directory afterwards; this is only whether there is a list to check. */
+function isScreenshotList(value: string): boolean {
+  try {
+    return Array.isArray(JSON.parse(value));
+  } catch {
+    return false;
+  }
+}
 
 export default function createStage() {
   return {
@@ -219,6 +245,19 @@ ${quality}`;
         prompt,
         cwd,
         outputs: ["verifiedReview", "screenshots", "screenshotsSkipped"],
+        check: (reply) => {
+          const objections = [];
+          const verdict = missingVerdictObjection(reply.verifiedReview ?? "", VERDICT_SHAPE);
+          if (verdict) objections.push({ field: "verifiedReview", problem: verdict });
+          if (!isScreenshotList(reply.screenshots ?? "")) {
+            objections.push({
+              field: "screenshots",
+              problem:
+                'must be a JSON array of {"file", "phase", "caption"} entries — [] when none were captured',
+            });
+          }
+          return objections;
+        },
       });
       const review = outputs.verifiedReview ?? "";
       // A BLOCKED report is a verification that did not happen. Nothing
@@ -237,16 +276,15 @@ ${quality}`;
       }
       ctx.state.verifiedReview = review;
 
-      // The screenshot list is untrusted agent output — validate every
-      // entry against the actual evidence directory before anything
-      // downstream renders or uploads it.
-      let reported: Array<{ file?: unknown; phase?: unknown; caption?: unknown } | null> = [];
-      try {
-        const parsed = JSON.parse(outputs.screenshots ?? "[]");
-        if (Array.isArray(parsed)) reported = parsed;
-      } catch {
-        ctx.log("The agent's screenshots field wasn't valid JSON — ignoring it.", "warn");
-      }
+      // The screenshot list is untrusted agent output — the check above
+      // holds it to a JSON array; every entry is validated against the
+      // actual evidence directory before anything downstream renders or
+      // uploads it.
+      const reported = JSON.parse(outputs.screenshots ?? "[]") as Array<{
+        file?: unknown;
+        phase?: unknown;
+        caption?: unknown;
+      } | null>;
       const shots: ReviewShot[] = [];
       for (const entry of reported) {
         if (shots.length >= MAX_SCREENSHOTS) break;
@@ -280,18 +318,12 @@ ${quality}`;
         ctx.log(`No screenshots captured — ${reason || "the agent gave no reason"}.`, "warn");
       }
 
-      ctx.log(review.trim().slice(0, 600) || "The agent finished without a message.", "success");
+      ctx.log(review.trim().slice(0, 600), "success");
       // The verdict is a held beat, not a resting look — the runner emits
-      // its own terminal machine:state as soon as this returns.
-      // A verified review that opens with no verdict shows none: it is saved
-      // and posted, but nothing here claims it passed.
+      // its own terminal machine:state as soon as this returns. The check
+      // admitted this review, so it opens with one; BLOCKED returned above.
       const verdict = reviewVerdict(review);
-      if (verdict) {
-        await pacer.showState(verdict);
-      } else {
-        ctx.log(unreadableVerdictWarning(VERDICT_SHAPE), "warn");
-        await pacer.showState("verdict-unclear");
-      }
+      if (verdict) await pacer.showState(verdict);
       await pacer.settle(MACHINE_LOOP_MS);
       return { status: "continue" };
     },
@@ -315,9 +347,7 @@ ${quality}`;
               : []),
           ];
           ctx.state.verifiedReview =
-            parts.length > 0
-              ? `> ⚠ Posted without the evidence pass — findings below are the reviewers' claims, unverified.\n\n${parts.join("\n\n")}`
-              : "";
+            parts.length > 0 ? `${UNVERIFIED_BANNER}\n\n${parts.join("\n\n")}` : "";
           ctx.log("Passing the unverified review through to Publish.", "warn");
 
           // Salvage any before/after captures already on disk —

@@ -344,6 +344,15 @@ export type StageSettings = Record<string, any>;
  *  section id. Manifest tunables land under `config.settings`. */
 export type StageRunConfig = Record<string, StageSettings>;
 
+/** One objection to a structured reply whose fields are the right type
+ *  but do not answer the prompt: the field and what is wrong with its
+ *  value, in words the agent can act on. Returned by a `runAgent`
+ *  call's `check`. */
+export interface OutputObjection {
+  field: string;
+  problem: string;
+}
+
 /**
  * What `run()` receives as its first argument — everything a stage can
  * reach. Data flows through `state`, guarded by the Inputs and Outputs
@@ -375,10 +384,19 @@ export interface StageContext {
    *  never call it. */
   readonly setActiveAgent: (slotId: string | null) => Promise<void>;
   /** Run this stage's configured CLI agent. `outputs` requests a
-   *  structured reply with one string value per named field. `cwd`
-   *  defaults to the run's targeted repo, else the project folder. */
+   *  structured reply with one string value per named field; `check`
+   *  reads that reply and returns an objection per field whose value
+   *  does not answer (a placeholder where a report should be), and the
+   *  agent is asked once more with each objection quoted — a second
+   *  reply that still draws one fails the call. `cwd` defaults to the
+   *  run's targeted repo, else the project folder. */
   readonly runAgent: {
-    (opts: { prompt: string; cwd?: string; outputs: readonly string[] }): Promise<{
+    (opts: {
+      prompt: string;
+      cwd?: string;
+      outputs: readonly string[];
+      check?: (outputs: Record<string, string>) => readonly OutputObjection[];
+    }): Promise<{
       text: string;
       outputs: Record<string, string>;
     }>;
