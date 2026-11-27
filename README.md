@@ -125,9 +125,10 @@ neither a verdict nor the unverified-pass banner.
   `[data-machine-state="..."]` CSS. State names are yours, and the artwork
   ignores one it has no rule for.
 - `stage-types.d.ts` is written by the app next to `workflow.json` — by
-  the scaffolder when a folder is created, and again on every save from the
-  in-app editor, so it always matches the running app. It's committed here
-  so the repo gives you IntelliSense straight out of a clone.
+  the scaffolder when a folder is created, on every save from the in-app
+  editor, and every time the app loads the workflow, so it always matches
+  the running app. It's committed here so the repo gives you IntelliSense
+  straight out of a clone.
 - Every import of it is type-only, so the stage files stay
   runtime-self-contained.
 - The review prompts defer to the reviewed repo's own engineering

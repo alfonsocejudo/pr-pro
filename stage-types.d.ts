@@ -64,6 +64,27 @@ export interface AcceptanceCriterion {
   verifiedThrough?: "ui-flow" | "api-call" | "data-state";
 }
 
+/** A criterion as its author wrote it — the statement and the mechanism
+ *  it is checked through — with no run state. */
+export interface AuthoredCriterion {
+  text: string;
+  verifiedThrough: "ui-flow" | "api-call" | "data-state";
+}
+
+/** One field an operator's edit changed on a ticket the app owns, with
+ *  the value before and after. Criteria are recorded as authored. */
+export type TicketFieldChange =
+  | { field: "summary" | "description" | "priority"; before: string; after: string }
+  | { field: "labels"; before: string[]; after: string[] }
+  | { field: "acceptanceCriteria"; before: AuthoredCriterion[]; after: AuthoredCriterion[] };
+
+/** One save from the Edit ticket dialog: when, and every field it
+ *  changed. Read-only for a stage. */
+export interface TicketEditHistoryEntry {
+  at: string;
+  changes: TicketFieldChange[];
+}
+
 /** A file attached to a ticket comment at its upstream source. */
 export interface TicketCommentAttachment {
   src: string;
@@ -155,6 +176,10 @@ export interface Ticket {
    *  `description`: a prompt that shows the ticket renders both. */
   acceptanceCriteria?: AcceptanceCriterion[];
   statusHistory?: TicketStatusHistoryEntry[];
+  /** What the ticket said before each operator edit, newest last. The
+   *  text a stage reads is the current one; this is where the earlier
+   *  wording is kept. */
+  editHistory?: TicketEditHistoryEntry[];
   dependsOn?: string[];
   comments?: TicketComment[];
   /** The tracker's existing comments, oldest first, newest few kept.
@@ -353,6 +378,13 @@ export interface OutputObjection {
   problem: string;
 }
 
+/** A stage's reading of a structured reply whose fields are the right
+ *  type: an objection per field whose value does not answer, none for a
+ *  reply it accepts. It returns, it never throws — a value it cannot read
+ *  (a list that is not JSON) is an objection on that field; an exception
+ *  is the stage's own fault and fails the call with no retry. */
+export type OutputCheck = (outputs: Record<string, string>) => readonly OutputObjection[];
+
 /**
  * What `run()` receives as its first argument — everything a stage can
  * reach. Data flows through `state`, guarded by the Inputs and Outputs
@@ -395,7 +427,7 @@ export interface StageContext {
       prompt: string;
       cwd?: string;
       outputs: readonly string[];
-      check?: (outputs: Record<string, string>) => readonly OutputObjection[];
+      check?: OutputCheck;
     }): Promise<{
       text: string;
       outputs: Record<string, string>;
